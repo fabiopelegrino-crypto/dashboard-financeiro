@@ -8,6 +8,7 @@ import yfinance as yf
 import urllib.parse
 import os
 import gspread
+from datetime import datetime
 
 # -------------------------------------------------------------
 # 1. CONFIGURAÇÃO DA PÁGINA & DESIGN SYSTEM EXECUTIVE
@@ -376,7 +377,7 @@ m4.markdown("**🟢 Conectado ao Google Sheets**")
 st.markdown("<hr style='border-color: #21262D; margin-top: 12px; margin-bottom: 18px;'>", unsafe_allow_html=True)
 
 # -------------------------------------------------------------
-# 🎛️ FILTROS PRINCIPAIS
+# 🎛️ FILTROS PRINCIPAIS (2025, 2026 E 2027 PRESERVADOS)
 # -------------------------------------------------------------
 f_col1, f_col2, f_col3 = st.columns([1, 2.5, 0.8])
 
@@ -398,12 +399,14 @@ try:
     meses_ordem_cronologica = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
     meses = [c for c in meses_ordem_cronologica if c in df_raw.columns]
     
+    default_meses = meses if ano_selecionado == "2027" else [m for m in meses if m in ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']]
+
     with f_col2:
         mes_selecionado = st.multiselect(
             "Período em Análise", 
             meses, 
-            default=[m for m in meses if m in ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov']],
-            key="main_meses"
+            default=default_meses,
+            key=f"main_meses_{ano_selecionado}"
         )
 
     with f_col3:
@@ -499,7 +502,7 @@ try:
         with kpi1:
             st.markdown(f"""
             <div class="kpi-card">
-                <div class="kpi-title">Receita Acumulada</div>
+                <div class="kpi-title">Receita Acumulada ({ano_selecionado})</div>
                 <div class="kpi-value val-green">R$ {total_rec:,.2f}</div>
                 {get_badge_html(var_rec_pct)}
             </div>
@@ -508,7 +511,7 @@ try:
         with kpi2:
             st.markdown(f"""
             <div class="kpi-card">
-                <div class="kpi-title">Despesas Operacionais</div>
+                <div class="kpi-title">Despesas Operacionais ({ano_selecionado})</div>
                 <div class="kpi-value val-red">R$ {total_desp:,.2f}</div>
                 {get_badge_html(var_desp_pct, is_expense=True)}
             </div>
@@ -526,7 +529,7 @@ try:
         with kpi4:
             st.markdown(f"""
             <div class="kpi-card">
-                <div class="kpi-title">Patrimônio ({ultimo_mes.upper()})</div>
+                <div class="kpi-title">Patrimônio ({ultimo_mes.upper()}/{ano_selecionado[-2:]})</div>
                 <div class="kpi-value val-purple">R$ {patrimonio_total_ultimo_mes:,.2f}</div>
                 {get_badge_html(var_patrimonio_pct)}
             </div>
@@ -549,7 +552,7 @@ try:
         # TAB 1: RESUMO EXECUTIVO (DRE & CAIXA)
         # =========================================================
         with tab_exec:
-            st.markdown("### 📊 Demonstrativo de Resultados & Fluxo de Caixa")
+            st.markdown(f"### 📊 Demonstrativo de Resultados & Fluxo de Caixa ({ano_selecionado})")
             st.markdown("<p style='color: #8B949E; font-size: 0.85rem;'>Evolução de receitas e detalhamento por centro de custo</p>", unsafe_allow_html=True)
 
             col_g1, col_g2 = st.columns([1.2, 1])
@@ -558,23 +561,27 @@ try:
                 st.markdown("##### 📌 Despesas Operacionais por Categoria")
                 df_desp_cat = df_despesas.groupby("Categoria")["Valor"].sum().reset_index()
                 df_desp_cat = df_desp_cat[df_desp_cat["Valor"] > 0].sort_values(by="Valor", ascending=True)
-                df_desp_cat["Categoria_Label"] = df_desp_cat["Categoria"].apply(quebrar_linha_nome)
+                
+                if not df_desp_cat.empty:
+                    df_desp_cat["Categoria_Label"] = df_desp_cat["Categoria"].apply(quebrar_linha_nome)
 
-                fig_cat = px.bar(
-                    df_desp_cat,
-                    x="Valor", y="Categoria_Label", orientation="h",
-                    labels={"Valor": "R$", "Categoria_Label": ""},
-                    color="Valor", 
-                    color_continuous_scale=["#58A6FF", "#F85149"]
-                )
-                fig_cat.update_layout(
-                    plotly_theme["layout"], 
-                    coloraxis_showscale=False, 
-                    height=380,
-                    margin=dict(l=110, r=20, t=20, b=20)
-                )
-                fig_cat.update_xaxes(tickprefix="R$ ", tickformat="~s")
-                st.plotly_chart(fig_cat, use_container_width=True, config=plotly_config)
+                    fig_cat = px.bar(
+                        df_desp_cat,
+                        x="Valor", y="Categoria_Label", orientation="h",
+                        labels={"Valor": "R$", "Categoria_Label": ""},
+                        color="Valor", 
+                        color_continuous_scale=["#58A6FF", "#F85149"]
+                    )
+                    fig_cat.update_layout(
+                        plotly_theme["layout"], 
+                        coloraxis_showscale=False, 
+                        height=380,
+                        margin=dict(l=110, r=20, t=20, b=20)
+                    )
+                    fig_cat.update_xaxes(tickprefix="R$ ", tickformat="~s")
+                    st.plotly_chart(fig_cat, use_container_width=True, config=plotly_config)
+                else:
+                    st.info(f"Nenhuma despesa registrada ainda em {ano_selecionado}.")
                 
             with col_g2:
                 st.markdown("##### 📈 Curva de Receita Mês a Mês")
@@ -596,7 +603,7 @@ try:
                 st.plotly_chart(fig_evo, use_container_width=True, config=plotly_config)
 
         # =========================================================
-        # TAB 2: CARTÃO C6 BANK & ANÁLISE COMPARATIVA MULTI-FATURA (AJUSTADO GID NOV 26)
+        # TAB 2: CARTÃO C6 BANK & ANÁLISE COMPARATIVA MULTI-FATURA
         # =========================================================
         with tab_c6:
             st.markdown("""
@@ -605,9 +612,8 @@ try:
                 Gestão da Fatura C6 Bank & Comparativo MoM
             </h3>
             """, unsafe_allow_html=True)
-            st.markdown("<p style='color: #8B949E; font-size: 0.85rem; margin-bottom: 20px;'>Acompanhamento individual e evolução entre faturas (Out/26, Nov/26, etc.)</p>", unsafe_allow_html=True)
+            st.markdown("<p style='color: #8B949E; font-size: 0.85rem; margin-bottom: 20px;'>Histórico 2026 preservado (Out / 26 e Nov 26) pronto para receber as faturas de 2027</p>", unsafe_allow_html=True)
 
-            # Função otimizada que lê via GID para garantir a aba correta
             def carregar_fatura_por_gid_ou_nome(spreadsheet_id, gid, nome_aba_fallback):
                 try:
                     df = load_sheet_by_gid(spreadsheet_id, gid)
@@ -624,10 +630,7 @@ try:
                 df["Aba_Origem"] = nome_aba_fallback
                 return df[df["Valor_Num"] > 0].copy(), col_str
 
-            # Outubro (gid=0 ou nome da aba 'Out / 26')
             df_out26, col_out = carregar_fatura_por_gid_ou_nome(FATURA_SHEET_ID, "0", "Out / 26")
-            
-            # Novembro / 26 via GID direto 1132930517
             df_nov26, col_nov = carregar_fatura_por_gid_ou_nome(FATURA_SHEET_ID, "1132930517", "Nov 26")
 
             c_sel_fatura, c_space = st.columns([1.5, 2])
@@ -919,7 +922,7 @@ try:
         # TAB 3: CARTEIRA DE INVESTIMENTOS & CALENDÁRIO DE EVENTOS
         # =========================================================
         with tab_invest:
-            st.markdown("### 🏛️ Posição Patrimonial & Estrutura de Ativos")
+            st.markdown(f"### 🏛️ Posição Patrimonial & Estrutura de Ativos ({ano_selecionado})")
             st.markdown("<p style='color: #8B949E; font-size: 0.85rem; margin-bottom: 20px;'>Evolução de ativos e análise de alocação por classe</p>", unsafe_allow_html=True)
 
             df_inv_ultimo = df_carteira_investimentos[df_carteira_investimentos["Mês"] == ultimo_mes].copy()
@@ -927,32 +930,35 @@ try:
 
             st.markdown(f"""
             <div class="kpi-card" style="margin-bottom: 15px; border-color: #3FB950;">
-                <div class="kpi-title">Patrimônio Investido em {ultimo_mes.upper()}</div>
+                <div class="kpi-title">Patrimônio Investido em {ultimo_mes.upper()}/{ano_selecionado}</div>
                 <div class="kpi-value val-green">R$ {patrimonio_total_ultimo_mes:,.2f}</div>
             </div>
             """, unsafe_allow_html=True)
 
-            df_inv_ultimo["Categoria_Label"] = df_inv_ultimo["Categoria"].apply(quebrar_linha_nome)
-            df_inv_ultimo["Texto_Valor"] = df_inv_ultimo["Valor"].apply(lambda v: f"R$ {v:,.2f}")
+            if not df_inv_ultimo.empty:
+                df_inv_ultimo["Categoria_Label"] = df_inv_ultimo["Categoria"].apply(quebrar_linha_nome)
+                df_inv_ultimo["Texto_Valor"] = df_inv_ultimo["Valor"].apply(lambda v: f"R$ {v:,.2f}")
 
-            fig_inv_bar = px.bar(
-                df_inv_ultimo,
-                x="Valor", y="Categoria_Label", orientation="h",
-                title=f"Saldo por Ativo em {ultimo_mes.upper()}",
-                labels={"Valor": "R$", "Categoria_Label": ""},
-                color="Valor", 
-                color_continuous_scale="Greens",
-                text="Texto_Valor"
-            )
-            fig_inv_bar.update_layout(
-                plotly_theme["layout"], 
-                coloraxis_showscale=False, 
-                height=450,
-                margin=dict(l=110, r=40, t=40, b=30)
-            )
-            fig_inv_bar.update_xaxes(tickprefix="R$ ", tickformat="~s")
-            fig_inv_bar.update_traces(textposition="outside", textfont=dict(size=11, color="#3FB950"))
-            st.plotly_chart(fig_inv_bar, use_container_width=True, config=plotly_config)
+                fig_inv_bar = px.bar(
+                    df_inv_ultimo,
+                    x="Valor", y="Categoria_Label", orientation="h",
+                    title=f"Saldo por Ativo em {ultimo_mes.upper()}/{ano_selecionado}",
+                    labels={"Valor": "R$", "Categoria_Label": ""},
+                    color="Valor", 
+                    color_continuous_scale="Greens",
+                    text="Texto_Valor"
+                )
+                fig_inv_bar.update_layout(
+                    plotly_theme["layout"], 
+                    coloraxis_showscale=False, 
+                    height=450,
+                    margin=dict(l=110, r=40, t=40, b=30)
+                )
+                fig_inv_bar.update_xaxes(tickprefix="R$ ", tickformat="~s")
+                fig_inv_bar.update_traces(textposition="outside", textfont=dict(size=11, color="#3FB950"))
+                st.plotly_chart(fig_inv_bar, use_container_width=True, config=plotly_config)
+            else:
+                st.info(f"Nenhum saldo de investimento lançado ainda para {ultimo_mes.upper()}/{ano_selecionado}.")
             
             st.markdown("<br>", unsafe_allow_html=True)
             
@@ -960,7 +966,7 @@ try:
             fig_inv_line = px.line(
                 df_carteira_investimentos,
                 x="Mês", y="Valor", color="Categoria",
-                title="📈 Curva Histórica de Crescimento por Ativo",
+                title=f"📈 Curva Histórica de Crescimento por Ativo ({ano_selecionado})",
                 markers=True,
                 labels={"Valor": "R$", "Categoria": ""},
                 color_discrete_sequence=px.colors.qualitative.Bold
@@ -989,44 +995,47 @@ try:
 
             df_ultimo_mes = df_carteira_investimentos[df_carteira_investimentos["Mês"] == ultimo_mes].copy()
             df_ultimo_mes = df_ultimo_mes[df_ultimo_mes["Valor"] > 0]
-            df_ultimo_mes["Classe"] = df_ultimo_mes["Categoria"].apply(classificar_ativo)
 
-            df_classes = df_ultimo_mes.groupby("Classe")["Valor"].sum().reset_index()
-            df_classes["Percentual"] = (df_classes["Valor"] / df_classes["Valor"].sum()) * 100
+            if not df_ultimo_mes.empty:
+                df_ultimo_mes["Classe"] = df_ultimo_mes["Categoria"].apply(classificar_ativo)
+                df_classes = df_ultimo_mes.groupby("Classe")["Valor"].sum().reset_index()
+                df_classes["Percentual"] = (df_classes["Valor"] / df_classes["Valor"].sum()) * 100
 
-            col_donut, col_tabela_classes = st.columns([1.2, 1])
+                col_donut, col_tabela_classes = st.columns([1.2, 1])
 
-            with col_donut:
-                fig_donut = px.pie(
-                    df_classes,
-                    names="Classe",
-                    values="Valor",
-                    hole=0.55,
-                    title=f"Alocação em {ultimo_mes.upper()}",
-                    color_discrete_sequence=px.colors.qualitative.Set2
-                )
-                fig_donut.update_traces(textinfo="percent+label", hovertemplate="<b>%{label}</b><br>Saldo: R$ %{value:,.2f}<br>Participação: %{percent:.2f}%")
-                fig_donut.update_layout(plotly_theme["layout"], height=360, showlegend=False, margin=dict(l=20, r=20, t=40, b=20))
-                st.plotly_chart(fig_donut, use_container_width=True, config=plotly_config)
+                with col_donut:
+                    fig_donut = px.pie(
+                        df_classes,
+                        names="Classe",
+                        values="Valor",
+                        hole=0.55,
+                        title=f"Alocação em {ultimo_mes.upper()}/{ano_selecionado}",
+                        color_discrete_sequence=px.colors.qualitative.Set2
+                    )
+                    fig_donut.update_traces(textinfo="percent+label", hovertemplate="<b>%{label}</b><br>Saldo: R$ %{value:,.2f}<br>Participação: %{percent:.2f}%")
+                    fig_donut.update_layout(plotly_theme["layout"], height=360, showlegend=False, margin=dict(l=20, r=20, t=40, b=20))
+                    st.plotly_chart(fig_donut, use_container_width=True, config=plotly_config)
 
-            with col_tabela_classes:
-                st.markdown("###### 📑 Resumo da Estrutura de Alocação")
-                df_classes_display = df_classes.sort_values(by="Valor", ascending=False).copy()
-                df_classes_display["Valor Formatado"] = df_classes_display["Valor"].apply(lambda v: f"R$ {v:,.2f}")
-                df_classes_display["% Carteira"] = df_classes_display["Percentual"].apply(lambda p: f"{p:.2f}%")
-                
-                st.dataframe(
-                    df_classes_display[["Classe", "Valor Formatado", "% Carteira"]],
-                    use_container_width=True,
-                    hide_index=True
-                )
+                with col_tabela_classes:
+                    st.markdown("###### 📑 Resumo da Estrutura de Alocação")
+                    df_classes_display = df_classes.sort_values(by="Valor", ascending=False).copy()
+                    df_classes_display["Valor Formatado"] = df_classes_display["Valor"].apply(lambda v: f"R$ {v:,.2f}")
+                    df_classes_display["% Carteira"] = df_classes_display["Percentual"].apply(lambda p: f"{p:.2f}%")
+                    
+                    st.dataframe(
+                        df_classes_display[["Classe", "Valor Formatado", "% Carteira"]],
+                        use_container_width=True,
+                        hide_index=True
+                    )
+            else:
+                st.info(f"Aguardando lançamentos de ativos em {ultimo_mes.upper()}/{ano_selecionado} para exibir a diversificação.")
 
             # =========================================================
-            # CALENDÁRIO DE EVENTOS & PROVENTOS AUTOMÁTICOS
+            # CALENDÁRIO DE EVENTOS, METAS & PROVENTOS
             # =========================================================
             st.markdown("<hr style='border-color: #21262D;'>", unsafe_allow_html=True)
-            st.markdown("### 📅 Calendário de Eventos & Proventos Futuros (Cash Flow Timeline)")
-            st.markdown("<p style='color: #8B949E; font-size: 0.85rem;'>Mapeamento automático de dividendos e linha do tempo de vencimentos da carteira</p>", unsafe_allow_html=True)
+            st.markdown("### 📅 Calendário de Eventos, Metas & Vencimentos (2026–2050)")
+            st.markdown("<p style='color: #8B949E; font-size: 0.85rem;'>Histórico de 2026 preservado junto aos marcos e vencimentos de 2027+</p>", unsafe_allow_html=True)
 
             cotas_mxrf_cal = 423
             try:
@@ -1082,14 +1091,15 @@ try:
                 """, unsafe_allow_html=True)
 
             st.markdown("<br>", unsafe_allow_html=True)
-            st.markdown("##### ⏳ Linha do Tempo de Vencimentos & Resgates da Carteira")
+            st.markdown("##### ⏳ Linha do Tempo de Vencimentos & Marcos (2026–2050)")
 
             eventos_vencimento = [
-                {"Ano": "2026", "Ativo / Título": "C6 - CDB Prefixado 15,7% a.a.", "Classe": "Pré-Fixado", "Status / Ação": "Vencimento em 03/06/2026", "Impacto": "Liquidação em Conta"},
-                {"Ano": "2026", "Ativo / Título": "Nubank LCA Banco BV", "Classe": "Isento (LCA)", "Status / Ação": "Vencimento em 13/03/2026", "Impacto": "Resgate de Capital"},
-                {"Ano": "2027", "Ativo / Título": "C6 - CDB IPCA + 7,9% a.a.", "Classe": "Inflação (IPCA)", "Status / Ação": "Vencimento em 19/04/2027", "Impacto": "Realocação Estratégica"},
-                {"Ano": "2035", "Ativo / Título": "C6 - Tesouro 2035 Juros Semestrais", "Classe": "Tesouro Direto", "Status / Ação": "Vencimento Principal em 2035", "Impacto": "Cupons Semestrais Ativos"},
-                {"Ano": "2050", "Ativo / Título": "C6 - Tesouro IPCA+ 2050", "Classe": "Aposentadoria / Longo Prazo", "Status / Ação": "Acúmulo de Longo Prazo", "Impacto": "Foco na Curva de Juros Compostos"}
+                {"Ano": "2026", "Ativo / Evento": "Nubank LCA Banco BV", "Classe": "Isento (LCA)", "Status / Data": "13/03/2026 (Histórico)", "Impacto": "Resgate de Capital"},
+                {"Ano": "2026", "Ativo / Evento": "C6 - CDB Prefixado 15,7% a.a.", "Classe": "Pré-Fixado", "Status / Data": "03/06/2026 (Histórico)", "Impacto": "Liquidação em Conta"},
+                {"Ano": "2027", "Ativo / Evento": "💍 Casamento Civil", "Classe": "Marco Pessoal", "Status / Data": "23/03/2027 (Próximo)", "Impacto": "Planejamento Financeiro"},
+                {"Ano": "2027", "Ativo / Evento": "C6 - CDB IPCA + 7,9% a.a.", "Classe": "Inflação (IPCA)", "Status / Data": "19/04/2027 (Próximo)", "Impacto": "Realocação Estratégica"},
+                {"Ano": "2035", "Ativo / Evento": "C6 - Tesouro 2035 Juros Semestrais", "Classe": "Tesouro Direto", "Status / Data": "Vencimento Principal em 2035", "Impacto": "Cupons Semestrais Ativos"},
+                {"Ano": "2050", "Ativo / Evento": "C6 - Tesouro IPCA+ 2050", "Classe": "Aposentadoria / Longo Prazo", "Status / Data": "Acúmulo de Longo Prazo", "Impacto": "Foco na Curva de Juros Compostos"}
             ]
 
             df_timeline = pd.DataFrame(eventos_vencimento)
@@ -1100,7 +1110,7 @@ try:
         # =========================================================
         with tab_ia_hub:
             st.markdown("### 🤖 Hub de Inteligência, Projeções & Inflação")
-            st.markdown("<p style='color: #8B949E; font-size: 0.85rem; margin-bottom: 20px;'>Simulação dinâmica conectada com as abas do Google Sheets, monitor de inflação e análise algorítmica</p>", unsafe_allow_html=True)
+            st.markdown("<p style='color: #8B949E; font-size: 0.85rem; margin-bottom: 20px;'>Simulação dinâmica acompanhando o ano selecionado e conectada com as abas do Google Sheets</p>", unsafe_allow_html=True)
 
             aba_ia1, aba_ia_ipca, aba_ia2, aba_ia3, aba_ia4, aba_ia5 = st.tabs([
                 "🔮 Projeções Patrimoniais",
@@ -1111,9 +1121,11 @@ try:
                 "🎯 Rebalanceamento"
             ])
 
+            ano_corrente = int(ano_selecionado) if ano_selecionado.isdigit() else datetime.now().year
+
             with aba_ia1:
                 st.markdown("##### 🔮 Simulação de Projeção Dinâmica do Patrimônio")
-                st.caption("Cálculos configurados conforme regras e contratos das abas reais da planilha:")
+                st.caption(f"Cálculos iniciando no ano base **{ano_corrente}** conforme regras das abas reais da planilha:")
 
                 opcoes_ativos_proj = [
                     "🌐 Visão Consolidada (Carteira Toda)",
@@ -1128,10 +1140,9 @@ try:
                 with col_fj1:
                     ativo_proj_sel = st.selectbox("Ativo / Visão para Simular:", opcoes_ativos_proj)
                 with col_fj2:
-                    ano_alvo_proj = st.slider("Horizonte (Ano Alvo):", 2026, 2050, 2035)
+                    ano_alvo_proj = st.slider("Horizonte (Ano Alvo):", max(ano_corrente, 2026), 2050, 2035)
 
                 dados_grafico_proj = []
-                ano_corrente = 2026
 
                 saldo_2050 = 15000.0
                 try:
@@ -1180,7 +1191,7 @@ try:
                     if yr <= 2027:
                         v_cdb = saldo_cdb_ipca * ((1 + 0.119) ** yrs_elapsed)
                     else:
-                        v_cdb = saldo_cdb_ipca * ((1 + 0.119) ** (2027 - ano_corrente))
+                        v_cdb = saldo_cdb_ipca * ((1 + 0.119) ** max(0, 2027 - ano_corrente))
                     
                     v_mp = saldo_mp * ((1 + (cdi_num * 1.20 / 100)) ** yrs_elapsed)
 
@@ -1209,7 +1220,7 @@ try:
 
                     kp1, kp2, kp3, kp4 = st.columns(4)
                     kp1.metric(f"Saldo em {ano_alvo_proj}", f"R$ {v_final_proj:,.2f}")
-                    kp2.metric("Saldo Inicial (2026)", f"R$ {v_inicial_proj:,.2f}")
+                    kp2.metric(f"Saldo Inicial ({ano_corrente})", f"R$ {v_inicial_proj:,.2f}")
                     kp3.metric("Crescimento Aportado", f"R$ {lucro_proj:+,.2f}", delta=f"+{((lucro_proj/v_inicial_proj)*100):.1f}%")
                     kp4.metric("Renda Passiva Est.", f"R$ {renda_m_est:,.2f}/mês")
 
@@ -1244,13 +1255,13 @@ try:
 
                 st.markdown("<br>", unsafe_allow_html=True)
                 
-                anos_ipca = [str(y) for y in range(2026, 2036)]
+                anos_ipca = [str(y) for y in range(ano_corrente, ano_corrente + 10)]
                 patrimonio_bruto = []
                 patrimonio_real = []
                 
                 val_base = patrimonio_total_ultimo_mes if patrimonio_total_ultimo_mes > 0 else 50000.0
                 
-                for i, y in enumerate(range(2026, 2036)):
+                for i in range(10):
                     v_bruto = val_base * ((1 + 0.10) ** i)
                     v_real = val_base * ((1 + 0.06) ** i)
                     patrimonio_bruto.append(v_bruto)
@@ -1262,7 +1273,7 @@ try:
 
                 fig_ipca_comp.update_layout(
                     plotly_theme["layout"],
-                    title="📈 Comparativo: Crescimento Nominal vs Poder de Compra Real (2026-2035)",
+                    title=f"📈 Comparativo: Crescimento Nominal vs Poder de Compra Real ({ano_corrente}-{ano_corrente+9})",
                     height=400,
                     legend=dict(orientation="h", yanchor="top", y=-0.15, xanchor="center", x=0.5),
                     margin=dict(l=20, r=20, t=40, b=40)
@@ -1272,7 +1283,7 @@ try:
 
             with aba_ia2:
                 st.markdown("##### 💬 Assistente Virtual de Finanças")
-                q_user = st.text_input("Consulte seus indicadores ou despesas:", placeholder="Ex: Qual foi meu maior gasto em novembro?")
+                q_user = st.text_input("Consulte seus indicadores ou despesas:", placeholder="Ex: Qual foi meu maior gasto?")
                 
                 if q_user:
                     q_clean = q_user.lower()
@@ -1280,21 +1291,21 @@ try:
                         time.sleep(0.4)
                         if "maior despesa" in q_clean or "maior gasto" in q_clean:
                             df_desp_val = df_despesas[df_despesas["Mês"] == ultimo_mes].sort_values("Valor", ascending=False)
-                            if not df_desp_val.empty:
+                            if not df_desp_val.empty and df_desp_val.iloc[0]["Valor"] > 0:
                                 top_desp = df_desp_val.iloc[0]
-                                st.success(f"🤖 **Copilot:** Em **{ultimo_mes.upper()}**, a sua maior despesa cadastrada foi na categoria **{top_desp['Categoria']}** no valor de **R$ {top_desp['Valor']:,.2f}**.")
+                                st.success(f"🤖 **Copilot:** Em **{ultimo_mes.upper()}/{ano_selecionado}**, a sua maior despesa cadastrada foi na categoria **{top_desp['Categoria']}** no valor de **R$ {top_desp['Valor']:,.2f}**.")
                             else: st.info("Sem despesas registradas no mês selecionado.")
                         elif "receita" in q_clean or "ganhei" in q_clean:
                             rec_m = df_receitas[df_receitas["Mês"] == ultimo_mes]["Valor"].sum()
-                            st.info(f"🤖 **Copilot:** A receita total acumulada em **{ultimo_mes.upper()}** foi de **R$ {rec_m:,.2f}**.")
+                            st.info(f"🤖 **Copilot:** A receita total acumulada em **{ultimo_mes.upper()}/{ano_selecionado}** foi de **R$ {rec_m:,.2f}**.")
                         else:
                             taxa_poup = ((total_rec - total_desp) / total_rec * 100) if total_rec > 0 else 0
                             st.markdown(f"""
-                            🤖 **Resumo dos Indicadores:**
+                            🤖 **Resumo dos Indicadores ({ano_selecionado}):**
                             - **Receita Total:** R$ {total_rec:,.2f}
                             - **Despesas Operacionais:** R$ {total_desp:,.2f}
                             - **Taxa de Sobra Líquida:** {taxa_poup:.1f}% da renda.
-                            - **Patrimônio Atual ({ultimo_mes.upper()}):** R$ {patrimonio_total_ultimo_mes:,.2f}
+                            - **Patrimônio Atual ({ultimo_mes.upper()}/{ano_selecionado}):** R$ {patrimonio_total_ultimo_mes:,.2f}
                             """)
 
             with aba_ia3:
@@ -1333,26 +1344,27 @@ try:
                 col_r3.metric("Renda Variável / FIIs", "20%", "+ R$ 800 (Sugerido)")
 
         # =========================================================
-        # TAB 5: 📝 FORMULÁRIO DE LANÇAMENTO DIRETO NA PLANILHA
+        # TAB 5: 📝 FORMULÁRIO DE LANÇAMENTO DIRETO NA PLANILHA (DINÂMICO POR ANO)
         # =========================================================
         with tab_lancamento:
             st.markdown("### 📝 Lançamento Direto de Dados na Planilha")
-            st.markdown("<p style='color: #8B949E; font-size: 0.85rem; margin-bottom: 25px;'>Preencha os valores abaixo para gravar diretamente no Google Sheets sem precisar abrir a planilha.</p>", unsafe_allow_html=True)
+            st.markdown(f"<p style='color: #8B949E; font-size: 0.85rem; margin-bottom: 25px;'>Preencha os valores abaixo para gravar diretamente na aba <b>{ano_selecionado}</b> do Google Sheets sem precisar abrir a planilha.</p>", unsafe_allow_html=True)
 
-            sub_tab_2026, sub_tab_aportes = st.tabs(["📊 Aba Principal (2026)", "🏛️ Aportes de Ativos"])
+            sub_tab_ano, sub_tab_aportes = st.tabs([f"📊 Aba Principal ({ano_selecionado})", "🏛️ Aportes de Ativos"])
 
-            with sub_tab_2026:
-                st.markdown("##### 📅 Lançamento Mensal na Aba Principal (2026)")
+            with sub_tab_ano:
+                st.markdown(f"##### 📅 Lançamento Mensal na Aba Principal ({ano_selecionado})")
                 
                 col_l1, col_l2 = st.columns([1, 2])
                 with col_l1:
-                    mes_lanc = st.selectbox("Selecione o Mês:", list(MES_PARA_COLUNA.keys()), index=10)
+                    idx_padrao = 0 if ano_selecionado == "2027" else 11
+                    mes_lanc = st.selectbox("Selecione o Mês:", list(MES_PARA_COLUNA.keys()), index=idx_padrao, key=f"mes_lanc_{ano_selecionado}")
                     coluna_excel = MES_PARA_COLUNA[mes_lanc]
-                    st.info(f"📍 Os dados serão gravados na **Coluna {coluna_excel}** da aba **`2026`**.")
+                    st.info(f"📍 Os dados serão gravados na **Coluna {coluna_excel}** da aba **`{ano_selecionado}`**.")
 
                 st.markdown("---")
                 
-                with st.form("form_lancamento_2026"):
+                with st.form(f"form_lancamento_{ano_selecionado}"):
                     st.markdown("##### 🟢 Receitas")
                     cr1, cr2 = st.columns(2)
                     with cr1:
@@ -1406,17 +1418,17 @@ try:
                         with target_col:
                             valores_invest[lin] = st.number_input(f"{inv_nome} (Linha {lin}):", min_value=0.0, step=50.0, format="%.2f")
 
-                    btn_salvar_2026 = st.form_submit_button("💾 Salvar na Aba 2026", use_container_width=True)
+                    btn_salvar_ano = st.form_submit_button(f"💾 Salvar na Aba {ano_selecionado}", use_container_width=True)
 
-                    if btn_salvar_2026:
+                    if btn_salvar_ano:
                         gc = get_gspread_client()
                         if gc is None:
                             st.error("🚨 Erro na conexão. Verifique se as credenciais 'gcp_service_account' foram adicionadas nos Secrets do Streamlit.")
                         else:
                             try:
-                                with st.spinner(f"Gravando dados do mês {mes_lanc.upper()} na aba 2026..."):
+                                with st.spinner(f"Gravando dados do mês {mes_lanc.upper()} na aba {ano_selecionado}..."):
                                     sh = gc.open_by_key(SPREADSHEET_ID)
-                                    ws = sh.worksheet("2026")
+                                    ws = sh.worksheet(ano_selecionado)
 
                                     batch_updates = []
 
@@ -1436,16 +1448,16 @@ try:
                                     if batch_updates:
                                         ws.batch_update(batch_updates)
                                         st.cache_data.clear()
-                                        st.success(f"✅ Sucesso! {len(batch_updates)} células atualizadas para {mes_lanc.upper()} (Coluna {coluna_excel}).")
+                                        st.success(f"✅ Sucesso! {len(batch_updates)} células atualizadas para {mes_lanc.upper()}/{ano_selecionado} (Coluna {coluna_excel}).")
                                         time.sleep(1)
                                         st.rerun()
                                     else:
                                         st.warning("⚠️ Nenhum valor maior que R$ 0,00 foi informado para salvar.")
 
                             except Exception as ex_gspread:
-                                st.error(f"Erro ao salvar na planilha: {str(ex_gspread)}")
+                                st.error(f"Erro ao salvar na planilha '{ano_selecionado}': {str(ex_gspread)}")
 
-            # --- SUB-TAB B: APORTES EM ATIVOS (CÁLCULO E EXIBIÇÃO REATIVA EM TEMPO REAL) ---
+            # --- SUB-TAB B: APORTES EM ATIVOS ---
             with sub_tab_aportes:
                 st.markdown("##### 🏛️ Lançamento de Aporte nas Abas Individuais dos Ativos")
                 
